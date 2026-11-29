@@ -1,66 +1,55 @@
-import { Resend } from "resend";
-
-const apiKey = process.env.RESEND_API_KEY;
+const apiKey = process.env.BREVO_API_KEY;
 const emailFrom = process.env.EMAIL_FROM;
 
-const resend = apiKey ? new Resend(apiKey) : null;
-
 interface PasswordResetEmailInput {
-    email: string;
-    url: string;
+  email: string;
+  url: string;
 }
 
 function escapeHtml(value: string): string {
-    return value
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 export async function sendPasswordResetEmail({
-    email,
-    url,
+  email,
+  url,
 }: PasswordResetEmailInput) {
-    if (
-        process.env.NODE_ENV !== "production" &&
-        process.env.RESET_PASSWORD_LOG === "true"
-    ) {
-        console.info("[DEV] Password reset:", email, url);
+  const isDevLoggingEnabled =
+    process.env.NODE_ENV !== "production" &&
+    process.env.RESET_PASSWORD_LOG === "true";
+
+  if (isDevLoggingEnabled) {
+    console.info("[DEV] Password reset:", email, url);
+  }
+
+  if (!apiKey || !emailFrom) {
+    if (isDevLoggingEnabled) {
+      return;
     }
 
-    if (!resend || !emailFrom) {
-        if (
-            process.env.NODE_ENV !== "production" &&
-            process.env.RESET_PASSWORD_LOG === "true"
-        ) {
-            return;
-        }
+    throw new Error("Email provider is not configured.");
+  }
 
-        throw new Error("Email provider is not configured.");
-    }
+  const safeUrl = escapeHtml(url);
 
-    const safeUrl = escapeHtml(url);
+  const textContent = [
+    "Ritmo",
+    "",
+    "Recebemos um pedido para redefinir sua senha.",
+    "",
+    `Crie uma nova senha: ${url}`,
+    "",
+    "Este link vale por 1 hora.",
+    "",
+    "Se você não solicitou essa alteração, ignore este e-mail.",
+  ].join("\n");
 
-    const { error } = await resend.emails.send({
-        from: emailFrom,
-        to: email,
-        subject: "Crie uma nova senha — Ritmo",
-
-        text: [
-            "Ritmo",
-            "",
-            "Recebemos um pedido para redefinir sua senha.",
-            "",
-            `Crie uma nova senha: ${url}`,
-            "",
-            "Este link vale por 1 hora.",
-            "",
-            "Se você não solicitou essa alteração, ignore este e-mail.",
-        ].join("\n"),
-
-        html: `
+  const htmlContent = `
       <!DOCTYPE html>
       <html lang="pt-BR">
         <body style="
@@ -141,15 +130,47 @@ export async function sendPasswordResetEmail({
           </div>
         </body>
       </html>
-    `,
+    `;
+
+  let response: Response;
+
+  try {
+    response = await fetch(
+      "https://api.brevo.com/v3/smtp/email",
+      {
+        method: "POST",
+        headers: {
+          "api-key": apiKey,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: {
+            name: "Ritmo",
+            email: emailFrom,
+          },
+          to: [{ email }],
+          subject: "Crie uma nova senha — Ritmo",
+          textContent,
+          htmlContent,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+  } catch {
+    console.error(
+      "Password reset email failed: provider unavailable.",
+    );
+
+    throw new Error("Failed to send password reset email.");
+  }
+
+  if (!response.ok) {
+    console.error("Password reset email failed:", {
+      provider: "brevo",
+      status: response.status,
     });
 
-    if (error) {
-        console.error("Password reset email failed:", {
-            name: error.name,
-            message: error.message,
-        });
-
-        throw new Error("Failed to send password reset email.");
-    }
+    throw new Error("Failed to send password reset email.");
+  }
 }
