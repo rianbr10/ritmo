@@ -1,0 +1,27 @@
+{
+  "name": "@ritmo/api",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun --env-file=.env.test test",
+    "test:unit": "bun test ./src",
+    "test:integration": "bun --env-file=.env.test test ./tests/integration"
+  },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.28",
+    "@hono/bun": "^1.0.1",
+    "better-auth": "^1.7.28",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "postgres": "^4.1.1",
+    "resend": "^6.41.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  }
+}
